@@ -669,11 +669,11 @@
             createCallButton.disabled = inProgress;
             joinCallButton.disabled = inProgress;
             hangUpButton.disabled = !inProgress;
-            shareScreenButton.disabled = !inGrid; // Enable share screen when call is active
-            callIdInput.disabled = inGrid;
-            currentCallIdSpan.textContent = inGrid ? callId : "N/A";
+            shareScreenButton.disabled = !inProgress; // Enable share screen when call is active (FIXED)
+            callIdInput.disabled = inProgress; // (FIXED)
+            currentCallIdSpan.textContent = inProgress ? callId : "N/A"; // (FIXED)
 
-            if (!inGrid) {
+            if (!inProgress) { // (FIXED)
                 // Reset screen share buttons on hang up
                 shareScreenButton.style.display = 'block';
                 stopShareButton.style.display = 'none';
