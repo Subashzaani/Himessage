@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zaanibabu Video Call</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        'sans': ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+            darkMode: 'class', // Enable dark mode
+        }
+    </script>
+    <!-- Set dark mode by default -->
+    <script>
+        document.documentElement.classList.add('dark');
+    </script>
+    <style>
+        /* Ensure video elements fill their container and are mirrored for local */
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 0.75rem; /* rounded-xl */
+        }
+        #localVideo {
+            /* Flip local video for a mirror-like effect */
+            transform: scaleX(-1);
+        }
+        /* Style for the 'connecting' overlay */
+        .status-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: rgba(0, 0, 0, 0.5);
+            color: white;
+            font-size: 1.25rem;
+            font-weight: 600;
+            border-radius: 0.75rem;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+        }
+        .status-overlay.visible {
+            opacity: 1;
+        }
+        /* Simple spinner for login */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid #fff;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 font-sans h-full flex items-center justify-center p-4">
+
+    <div class="w-full max-w-6xl mx-auto">
+
+        <!-- Login Section -->
+        <div id="loginSection" class="w-full max-w-md mx-auto bg-gray-800 p-8 rounded-xl shadow-2xl">
+            <h2 class="text-3xl font-bold text-center text-white mb-6">Zaanibabu</h2>
+            <div class="flex flex-col items-center gap-4">
+                <div class="spinner"></div>
+                <p id="loginStatusMessage" class="text-gray-400">Connecting to service...</p>
+            </div>
+        </div>
+
+        <!-- Call Section (Initially Hidden) -->
+        <div id="callSection" style="display: none;">
+            <header class="text-center mb-6">
+                <h1 class="text-3xl md:text-4xl font-bold text-white">Zaanibabu Video & Voice Call</h1>
+                <p class="text-lg text-gray-400 mt-2">Powered by Firebase & WebRTC</p>
+            </header>
+
+            <!-- Main Content Area -->
+            <div class="flex flex-col lg:flex-row gap-6">
+
+                <!-- Video Feeds -->
+                <main class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Local Video -->
+                    <div class="bg-gray-800 rounded-xl shadow-2xl overflow-hidden relative aspect-video">
+                        <video id="localVideo" autoplay muted playsinline></video>
+                        <div id="localVideoStatus" class="status-overlay">
+                            Waiting for camera...
+                        </div>
+                        <div class="absolute bottom-3 left-4 bg-black/50 px-3 py-1 rounded-full text-sm font-medium">
+                            You
+                        </div>
+                    </div>
+
+                    <!-- Remote Video -->
+                    <div class="bg-gray-800 rounded-xl shadow-2xl overflow-hidden relative aspect-video">
+                        <video id="remoteVideo" autoplay playsinline></video>
+                        <div id="remoteVideoStatus" class="status-overlay visible">
+                            Waiting for connection...
+                        </div>
+                         <div class="absolute bottom-3 left-4 bg-black/50 px-3 py-1 rounded-full text-sm font-medium">
+                            Remote
+                        </div>
+                    </div>
+                </main>
+
+                <!-- Control Panel -->
+                <aside class="w-full lg:w-80 bg-gray-800 p-6 rounded-xl shadow-2xl flex flex-col gap-4">
+                    <div>
+                        <label for="callIdInput" class="block text-sm font-medium text-gray-300 mb-2">Call ID</label>
+                        <input type="text" id="callIdInput" placeholder="Enter a unique Call ID" class="w-full bg-gray-700 border border-gray-600 text-white rounded-lg p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row lg:flex-col gap-3">
+                        <button id="webcamButton" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md">
+                            1. Enable Webcam
+                        </button>
+                        <button id="createCallButton" disabled class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            2. Create Call
+                        </button>
+                        <button id="joinCallButton" disabled class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            3. Join Call
+                        </button>
+                        <button id="shareScreenButton" disabled class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            Share Screen
+                        </button>
+                        <button id="stopShareButton" style="display: none;" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md">
+                            Stop Sharing
+                        </button>
+                        <button id="hangUpButton" disabled class="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            Hang Up
+                        </button>
+                    </div>
+
+                    <div class="border-t border-gray-700 pt-4">
+                        <h3 class="font-semibold text-white">Status</h3>
+                        <p class="text-xs text-gray-400 mt-2">Your User ID: <br><span id="userId" class="font-mono text-indigo-300">Not connected</span></p>
+                        <p class="text-xs text-gray-400 mt-2">Current Call ID: <br><span id="currentCallId" class="font-mono text-green-300">N/A</span></p>
+                        <p id="error-message" class="text-xs text-red-400 mt-2 h-4"></p>
+                    </div>
+                </aside>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase and WebRTC Logic -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            onAuthStateChanged,
+            signInAnonymously
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            getDoc, 
+            setDoc, 
+            updateDoc, 
+            onSnapshot, 
+            collection, 
+            addDoc,
+            deleteDoc,
+            setLogLevel
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
+
+        // --- Global Variables & Config ---
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'zaanibabu-webrtc-app';
+        const firebaseConfig = {
+          apiKey: "AIzaSyBL0wD9v2dfYqR26ZpnK0UQc_XCEZ1KL4U",
+          authDomain: "himessage-bc1e4.firebaseapp.com",
+          projectId: "himessage-bc1e4",
+          storageBucket: "himessage-bc1e4.firebasestorage.app",
+          messagingSenderId: "885156824695",
+          appId: "1:885156824695:web:d38531ef0f5bfbacbd6872",
+          measurementId: "G-YW898FX0HL"
+        };
+
+        // Firebase services
+        let db, auth;
+        let currentUserId = null;
+
+        // WebRTC objects
+        let pc; // RTCPeerConnection
+        let localStream = null;
+        let remoteStream = null;
+        const configuration = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+            ],
+        };
+
+        // Firestore document references
+        let callDocRef = null;
+        let offerCandidatesColRef = null;
+        let answerCandidatesColRef = null;
+
+        // Unsubscribe functions for listeners
+        let callUnsubscribe = null;
+        let offerCandidatesUnsubscribe = null;
+        let answerCandidatesUnsubscribe = null;
+
+        // Screen sharing variables
+        let localVideoTrack = null;
+        let screenStream = null;
+        let screenVideoTrack = null;
+
+        // DOM Elements
+        const loginSection = document.getElementById('loginSection');
+        const callSection = document.getElementById('callSection');
+        const loginStatusMessage = document.getElementById('loginStatusMessage');
+        
+        const localVideo = document.getElementById('localVideo');
+        const remoteVideo = document.getElementById('remoteVideo');
+        const localVideoStatus = document.getElementById('localVideoStatus');
+        const remoteVideoStatus = document.getElementById('remoteVideoStatus');
+        
+        const webcamButton = document.getElementById('webcamButton');
+        const createCallButton = document.getElementById('createCallButton');
+        const joinCallButton = document.getElementById('joinCallButton');
+        const hangUpButton = document.getElementById('hangUpButton');
+        const shareScreenButton = document.getElementById('shareScreenButton');
+        const stopShareButton = document.getElementById('stopShareButton');
+        
+        const callIdInput = document.getElementById('callIdInput');
+        const userIdSpan = document.getElementById('userId');
+        const currentCallIdSpan = document.getElementById('currentCallId');
+        const errorMessage = document.getElementById('error-message');
+
+        // --- Initialization ---
+
+        window.onload = async () => {
+            try {
+                const app = initializeApp(firebaseConfig);
+                const analytics = getAnalytics(app);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                setLogLevel('Debug'); // Enable Firestore logging
+
+                // Listen for auth state changes
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        // User is signed in
+                        currentUserId = user.uid;
+                        userIdSpan.textContent = currentUserId;
+                        console.log("Authenticated as:", currentUserId);
+                        // Show call UI, hide login UI
+                        loginSection.style.display = 'none';
+                        callSection.style.display = 'block';
+                    } else {
+                        // User is signed out
+                        currentUserId = null;
+                        userIdSpan.textContent = "Not connected";
+                        console.log("User not authenticated.");
+                        // Show login UI, hide call UI
+                        loginSection.style.display = 'block';
+                        callSection.style.display = 'none';
+                        // Ensure call is hung up if active
+                        if (pc) {
+                            hangUp();
+                        }
+                    }
+                });
+
+                // Attempt anonymous sign-in
+                try {
+                    await signInAnonymously(auth);
+                    console.log("Requested anonymous sign-in.");
+                } catch (e) {
+                    console.error("Anonymous sign-in failed:", e);
+                    loginStatusMessage.textContent = "Failed to connect. Please refresh.";
+                }
+
+                // Add call event listeners
+                webcamButton.onclick = setupWebcam;
+                createCallButton.onclick = createCall;
+                joinCallButton.onclick = joinCall;
+                hangUpButton.onclick = hangUp;
+                shareScreenButton.onclick = startScreenShare;
+                stopShareButton.onclick = stopScreenShare;
+
+            } catch (e) {
+                console.error("Initialization failed:", e);
+                showError("App failed to load. Check console.");
+                loginStatusMessage.textContent = "App failed to load. Check console.";
+            }
+        };
+
+        /**
+         * 1. Set up webcam and local video feed
+         */
+        async function setupWebcam() {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                localVideo.srcObject = localStream;
+                localVideoStatus.classList.remove('visible');
+
+                // Store the video track for swapping
+                localVideoTrack = localStream.getVideoTracks()[0];
+
+                remoteStream = new MediaStream();
+                remoteVideo.srcObject = remoteStream;
+
+                // Enable call buttons
+                createCallButton.disabled = false;
+                joinCallButton.disabled = false;
+                webcamButton.disabled = true;
+                webcamButton.textContent = "Webcam Enabled";
+            } catch (e) {
+                console.error("getUserMedia error:", e);
+                showError("Could not access webcam/mic.");
+                localVideoStatus.textContent = "Webcam error";
+            }
+        }
+
+        /**
+         * 2. Create a new call (as offerer)
+         */
+        async function createCall() {
+            const callId = callIdInput.value;
+            if (!callId) {
+                showError("Please enter a Call ID.");
+                return;
+            }
+            if (!localStream) {
+                showError("Please enable your webcam first.");
+                return;
+            }
+
+            console.log("Creating call:", callId);
+            setCallInProgress(true, callId);
+
+            try {
+                // Set up Firestore references
+                const callPath = `artifacts/${appId}/public/calls/${callId}`;
+                callDocRef = doc(db, callPath);
+                offerCandidatesColRef = collection(callDocRef, 'offerCandidates');
+                answerCandidatesColRef = collection(callDocRef, 'answerCandidates');
+
+                // Initialize PeerConnection
+                pc = new RTCPeerConnection(configuration);
+                registerPeerConnectionListeners();
+
+                // Add local stream tracks to the connection
+                localStream.getTracks().forEach(track => {
+                    pc.addTrack(track, localStream);
+                });
+
+                // Create offer
+                const offerDescription = await pc.createOffer();
+                await pc.setLocalDescription(offerDescription);
+
+                const offer = {
+                    type: offerDescription.type,
+                    sdp: offerDescription.sdp,
+                };
+
+                // Create the call document in Firestore
+                await setDoc(callDocRef, { offer });
+                console.log("Offer set in Firestore");
+
+                // Listen for the answer
+                callUnsubscribe = onSnapshot(callDocRef, (snapshot) => {
+                    const data = snapshot.data();
+                    if (data && data.answer && !pc.currentRemoteDescription) {
+                        console.log("Received answer");
+                        const answerDescription = new RTCSessionDescription(data.answer);
+                        pc.setRemoteDescription(answerDescription);
+                    }
+                });
+
+                // Listen for ICE candidates from the answerer
+                answerCandidatesUnsubscribe = onSnapshot(answerCandidatesColRef, (snapshot) => {
+                    snapshot.docChanges().forEach((change) => {
+                        if (change.type === 'added') {
+                            const candidate = new RTCIceCandidate(change.doc.data());
+                            console.log("Adding answer candidate");
+                            pc.addIceCandidate(candidate);
+                        }
+                    });
+                });
+
+            } catch (e) {
+                console.error("Error creating call:", e);
+                showError("Failed to create call.");
+                hangUp();
+            }
+        }
+
+        /**
+         * 3. Join an existing call (as answerer)
+         */
+        async function joinCall() {
+            const callId = callIdInput.value;
+            if (!callId) {
+                showError("Please enter a Call ID.");
+                return;
+            }
+             if (!localStream) {
+                showError("Please enable your webcam first.");
+                return;
+            }
+
+            console.log("Joining call:", callId);
+            setCallInProgress(true, callId);
+
+            try {
+                // Set up Firestore references
+                const callPath = `artifacts/${appId}/public/calls/${callId}`;
+                callDocRef = doc(db, callPath);
+                offerCandidatesColRef = collection(callDocRef, 'offerCandidates');
+                answerCandidatesColRef = collection(callDocRef, 'answerCandidates');
+
+                // Get the offer from Firestore
+                const callSnapshot = await getDoc(callDocRef);
+                if (!callSnapshot.exists()) {
+                    showError("Call not found.");
+                    setCallInProgress(false);
+                    return;
+                }
+
+                // Initialize PeerConnection
+                pc = new RTCPeerConnection(configuration);
+                registerPeerConnectionListeners();
+
+                // Add local stream tracks
+                localStream.getTracks().forEach(track => {
+                    pc.addTrack(track, localStream);
+                });
+
+                // Set the remote description (the offer)
+                const offerDescription = callSnapshot.data().offer;
+                await pc.setRemoteDescription(new RTCSessionDescription(offerDescription));
+                console.log("Remote description (offer) set");
+
+                // Create answer
+                const answerDescription = await pc.createAnswer();
+                await pc.setLocalDescription(answerDescription);
+
+                const answer = {
+                    type: answerDescription.type,
+                    sdp: answerDescription.sdp,
+                };
+
+                // Update the call document with the answer
+                await updateDoc(callDocRef, { answer });
+                console.log("Answer set in Firestore");
+
+                // Listen for ICE candidates from the offerer
+                offerCandidatesUnsubscribe = onSnapshot(offerCandidatesColRef, (snapshot) => {
+                    snapshot.docChanges().forEach((change) => {
+                        if (change.type === 'added') {
+                            const candidate = new RTCIceCandidate(change.doc.data());
+                             console.log("Adding offer candidate");
+                            pc.addIceCandidate(candidate);
+                        }
+                    });
+                });
+
+            } catch (e) {
+                console.error("Error joining call:", e);
+                showError("Failed to join call.");
+                hangUp();
+            }
+        }
+
+        /**
+         * Register common listeners for the RTCPeerConnection
+         */
+        function registerPeerConnectionListeners() {
+            pc.onicecandidate = (event) => {
+                if (event.candidate) {
+                    console.log("Gathered ICE candidate:", event.candidate);
+                    // Send candidate to the appropriate Firestore collection
+                    if (offerCandidatesColRef && answerCandidatesColRef) {
+                        // This is a simplification. We assume if we have an offer, we are the answerer, and vice-versa.
+                        // A more robust implementation would use a flag.
+                        // Let's check if we're the one who CREATED the offer.
+                        if (pc.localDescription.type === 'offer') {
+                            addDoc(offerCandidatesColRef, event.candidate.toJSON());
+                        } else if (pc.localDescription.type === 'answer') {
+                            addDoc(answerCandidatesColRef, event.candidate.toJSON());
+                        }
+                    }
+                }
+            };
+
+            pc.onconnectionstatechange = (event) => {
+                console.log('Connection state change:', pc.connectionState);
+                if (pc.connectionState === 'connected') {
+                    console.log("Peers connected!");
+                    remoteVideoStatus.classList.remove('visible');
+                    showError(""); // Clear errors
+                }
+                if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+                    console.log("Connection failed/disconnected");
+                    remoteVideoStatus.textContent = "Connection lost";
+                    remoteVideoStatus.classList.add('visible');
+                    hangUp(); // Clean up on failure
+                }
+            };
+
+            pc.ontrack = (event) => {
+                console.log("Got remote track");
+                event.streams[0].getTracks().forEach(track => {
+                    remoteStream.addTrack(track);
+                });
+                remoteVideo.srcObject = remoteStream;
+                remoteVideoStatus.classList.remove('visible');
+            };
+        }
+
+        /**
+         * Start sharing the screen
+         */
+        async function startScreenShare() {
+            if (!pc) {
+                showError("Must be in a call to share screen.");
+                return;
+            }
+
+            try {
+                screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+                screenVideoTrack = screenStream.getVideoTracks()[0];
+
+                // Find the video sender
+                const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+                
+                if (sender) {
+                    console.log("Replacing track with screen share");
+                    await sender.replaceTrack(screenVideoTrack);
+                } else {
+                    console.error("No video sender found to replace.");
+                }
+
+                // Show/hide buttons
+                shareScreenButton.style.display = 'none';
+                stopShareButton.style.display = 'block';
+
+                // When user clicks "Stop sharing" in browser UI
+                screenVideoTrack.onended = () => {
+                    stopScreenShare();
+                };
+
+            } catch (e) {
+                console.error("Error starting screen share:", e);
+                showError("Could not start screen share.");
+            }
+        }
+
+        /**
+         * Stop sharing the screen and revert to webcam
+         */
+        async function stopScreenShare() {
+            if (!screenVideoTrack || !localVideoTrack) {
+                return; // Nothing to stop
+            }
+
+            try {
+                // Find the video sender
+                const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+
+                if (sender) {
+                    console.log("Reverting to webcam track");
+                    await sender.replaceTrack(localVideoTrack);
+                }
+
+                // Stop the screen stream tracks
+                if (screenStream) {
+                    screenStream.getTracks().forEach(track => track.stop());
+                }
+
+                // Show/hide buttons
+                shareScreenButton.style.display = 'block';
+                stopShareButton.style.display = 'none';
+
+                // Clear screen share variables
+                screenStream = null;
+                screenVideoTrack = null;
+
+            } catch (e) {
+                console.error("Error stopping screen share:", e);
+                showError("Failed to stop screen share.");
+            }
+        }
+
+        /**
+         * Hang up the call and clean up resources
+         */
+        async function hangUp() {
+            console.log("Hanging up");
+
+            // Stop screen sharing if active
+            if (screenStream) {
+                await stopScreenShare();
+            }
+
+            // Stop media tracks
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            if (remoteStream) {
+                remoteStream.getTracks().forEach(track => track.stop());
+                remoteStream = null;
+            }
+
+            // Close RTCPeerConnection
+            if (pc) {
+                pc.close();
+                pc = null;
+            }
+
+            // Unsubscribe from Firestore listeners
+            if (callUnsubscribe) callUnsubscribe();
+            if (offerCandidatesUnsubscribe) offerCandidatesUnsubscribe();
+            if (answerCandidatesUnsubscribe) answerCandidatesUnsubscribe();
+
+            // Reset video elements
+            localVideo.srcObject = null;
+            remoteVideo.srcObject = null;
+            localVideoStatus.textContent = "Waiting for camera...";
+            localVideoStatus.classList.add('visible');
+            remoteVideoStatus.textContent = "Waiting for connection...";
+            remoteVideoStatus.classList.add('visible');
+
+            // Reset UI state
+            setCallInProgress(false);
+            webcamButton.disabled = false;
+            webcamButton.textContent = "1. Enable Webcam";
+            callIdInput.value = "";
+            showError("");
+
+            // Note: We don't delete the call document here for simplicity,
+            // but a production app might clean up old calls.
+            callDocRef = null;
+            offerCandidatesColRef = null;
+            answerCandidatesColRef = null;
+            localVideoTrack = null;
+            screenStream = null;
+            screenVideoTrack = null;
+        }
+
+
+        // --- UI Helper Functions ---
+
+        /**
+         * Update UI button states during a call
+         */
+        function setCallInProgress(inProgress, callId = "N/A") {
+            createCallButton.disabled = inProgress;
+            joinCallButton.disabled = inProgress;
+            hangUpButton.disabled = !inProgress;
+            shareScreenButton.disabled = !inGrid; // Enable share screen when call is active
+            callIdInput.disabled = inGrid;
+            currentCallIdSpan.textContent = inGrid ? callId : "N/A";
+
+            if (!inGrid) {
+                // Reset screen share buttons on hang up
+                shareScreenButton.style.display = 'block';
+                stopShareButton.style.display = 'none';
+            }
+        }
+
+        /**
+         * Display an error message to the user
+         */
+        function showError(message) {
+            errorMessage.textContent = message;
+        }
+
+    </script>
+
+</body>
+</html>
